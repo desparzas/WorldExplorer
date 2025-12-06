@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
 import { shareApi } from '@/lib/api';
 
 type SharedLink = {
@@ -43,15 +44,16 @@ export default function ManageLinksPage() {
     try {
       await shareApi.revokeLink(id);
       await fetchLinks();
+      toast.success('Link revoked successfully');
     } catch (err) {
-      alert('Failed to revoke link');
+      toast.error('Failed to revoke link');
     }
   };
 
   const copyToClipboard = async (token: string) => {
     const shareUrl = `${window.location.origin}/share/${token}`;
     await navigator.clipboard.writeText(shareUrl);
-    alert('Link copied to clipboard!');
+    toast.success('Link copied to clipboard!');
   };
 
   if (loading) {

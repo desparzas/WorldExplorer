@@ -2,9 +2,126 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { shareApi, calendarApi, itineraryApi, type Event, type Itinerary } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+
+// Sortable Event Card Component
+function SortableEventCard({
+  event,
+  onRemove,
+  isRemoving,
+}: {
+  event: Event;
+  onRemove: (id: string) => void;
+  isRemoving: boolean;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: event.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="bg-white dark:bg-gray-800 rounded-xl shadow p-4 cursor-move"
+    >
+      {/* Drag handle */}
+      <div
+        {...attributes}
+        {...listeners}
+        className="flex items-center gap-2 mb-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          className="h-5 w-5"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+        >
+          <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
+        </svg>
+        <span className="text-xs font-medium">Drag to reorder</span>
+      </div>
+
+      {event.imageUrl && (
+        <img
+          src={event.imageUrl}
+          alt={event.name || 'Event image'}
+          className="w-full h-48 object-cover rounded-lg mb-3"
+          loading="lazy"
+        />
+      )}
+      <div className="text-lg font-semibold text-gray-800 dark:text-white">
+        {event.name}
+      </div>
+      {event.date && (
+        <div className="text-sm text-gray-600 dark:text-gray-400">
+          {new Date(event.date).toLocaleString()}
+        </div>
+      )}
+      {event.venue && (
+        <div className="text-sm text-gray-600 dark:text-gray-400">
+          {event.venue}
+          {event.city && `, ${event.city}`}
+          {event.state && `, ${event.state}`}
+        </div>
+      )}
+      {event.description && (
+        <p className="text-sm text-gray-700 dark:text-gray-300 mt-2 line-clamp-2">
+          {event.description}
+        </p>
+      )}
+      <div className="mt-3 flex gap-3">
+        {event.url && (
+          <a
+            href={event.url}
+            target="_blank"
+            rel="noreferrer"
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          >
+            View Event
+          </a>
+        )}
+        <button
+          onClick={() => onRemove(event.id)}
+          disabled={isRemoving}
+          className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+        >
+          {isRemoving ? 'Removing...' : 'Remove'}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function ItineraryPage() {
   const router = useRouter();
@@ -49,6 +166,14 @@ export default function ItineraryPage() {
 
   const currentItinerary = itineraries.find(it => it._id === selectedItineraryId) || null;
 
+  // Drag and drop sensors
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
   // Create itinerary mutation
   const createItineraryMutation = useMutation({
     mutationFn: itineraryApi.create,
@@ -63,8 +188,8 @@ export default function ItineraryPage() {
 
   // Update itinerary mutation
   const updateItineraryMutation = useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) =>
-      itineraryApi.update(id, { name }),
+    mutationFn: ({ id, ...data }: { id: string; name?: string; events?: Event[] }) =>
+      itineraryApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['itineraries'] });
       setEditingItineraryId(null);
@@ -133,7 +258,7 @@ export default function ItineraryPage() {
 
   const handleCreateItinerary = async () => {
     if (!newItineraryName.trim()) {
-      alert('Please enter a name for your itinerary');
+      toast.error('Please enter a name for your itinerary');
       return;
     }
 
@@ -143,23 +268,25 @@ export default function ItineraryPage() {
         description: newItineraryDescription,
         events: [],
       });
+      toast.success('Itinerary created successfully!');
     } catch (error) {
       console.error('Error creating itinerary:', error);
-      alert('Failed to create itinerary');
+      toast.error('Failed to create itinerary');
     }
   };
 
   const handleUpdateItineraryName = async (id: string) => {
     if (!editName.trim()) {
-      alert('Please enter a name');
+      toast.error('Please enter a name');
       return;
     }
 
     try {
       await updateItineraryMutation.mutateAsync({ id, name: editName });
+      toast.success('Itinerary name updated!');
     } catch (error) {
       console.error('Error updating itinerary:', error);
-      alert('Failed to update itinerary name');
+      toast.error('Failed to update itinerary name');
     }
   };
 
@@ -170,9 +297,10 @@ export default function ItineraryPage() {
 
     try {
       await deleteItineraryMutation.mutateAsync(id);
+      toast.success('Itinerary deleted successfully');
     } catch (error) {
       console.error('Error deleting itinerary:', error);
-      alert('Failed to delete itinerary');
+      toast.error('Failed to delete itinerary');
     }
   };
 
@@ -183,10 +311,10 @@ export default function ItineraryPage() {
       const { shareUrl: url } = await shareApi.createItineraryShare(currentItinerary.events);
       setShareUrl(url);
       await navigator.clipboard.writeText(url);
-      alert('Itinerary link copied to clipboard!');
+      toast.success('Itinerary link copied to clipboard!');
     } catch (error) {
       console.error('Error sharing itinerary:', error);
-      alert('Failed to create shareable link. Please log in.');
+      toast.error('Failed to create shareable link. Please log in.');
     }
   };
 
@@ -204,9 +332,10 @@ export default function ItineraryPage() {
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
+      toast.success('Calendar exported successfully!');
     } catch (error) {
       console.error('Error exporting calendar:', error);
-      alert('Failed to export calendar. Please log in.');
+      toast.error('Failed to export calendar. Please log in.');
     } finally {
       setExporting(false);
     }
@@ -221,10 +350,35 @@ export default function ItineraryPage() {
         itineraryId: currentItinerary._id,
         eventId,
       });
+      toast.success('Event removed successfully');
     } catch (error) {
       console.error('Error removing event:', error);
-      alert('Failed to remove event');
+      toast.error('Failed to remove event');
       setRemovingEventId(null);
+    }
+  };
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (!over || !currentItinerary) return;
+
+    if (active.id !== over.id) {
+      const oldIndex = currentItinerary.events.findIndex((e) => e.id === active.id);
+      const newIndex = currentItinerary.events.findIndex((e) => e.id === over.id);
+
+      const newEvents = arrayMove(currentItinerary.events, oldIndex, newIndex);
+
+      try {
+        await updateItineraryMutation.mutateAsync({
+          id: currentItinerary._id,
+          events: newEvents,
+        });
+        toast.success('Event order updated');
+      } catch (error) {
+        console.error('Error reordering events:', error);
+        toast.error('Failed to reorder events');
+      }
     }
   };
 
@@ -399,59 +553,27 @@ export default function ItineraryPage() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {events.map((ev) => (
-              <div key={ev.id} className="bg-white dark:bg-gray-800 rounded-xl shadow p-4">
-                {ev.imageUrl && (
-                  <img
-                    src={ev.imageUrl}
-                    alt={ev.name || 'Event image'}
-                    className="w-full h-48 object-cover rounded-lg mb-3"
-                    loading="lazy"
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={events.map((e) => e.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {events.map((ev) => (
+                  <SortableEventCard
+                    key={ev.id}
+                    event={ev}
+                    onRemove={handleRemoveEvent}
+                    isRemoving={removingEventId === ev.id}
                   />
-                )}
-                <div className="text-lg font-semibold text-gray-800 dark:text-white">
-                  {ev.name}
-                </div>
-                {ev.date && (
-                  <div className="text-sm text-gray-600 dark:text-gray-400">
-                    {new Date(ev.date).toLocaleString()}
-                  </div>
-                )}
-                {ev.venue && (
-                  <div className="text-sm text-gray-600 dark:text-gray-400">
-                    {ev.venue}
-                    {ev.city && `, ${ev.city}`}
-                    {ev.state && `, ${ev.state}`}
-                  </div>
-                )}
-                {ev.description && (
-                  <p className="text-sm text-gray-700 dark:text-gray-300 mt-2 line-clamp-2">
-                    {ev.description}
-                  </p>
-                )}
-                <div className="mt-3 flex gap-3">
-                  {ev.url && (
-                    <a
-                      href={ev.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-                    >
-                      View Event
-                    </a>
-                  )}
-                  <button
-                    onClick={() => handleRemoveEvent(ev.id)}
-                    disabled={removingEventId === ev.id}
-                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
-                  >
-                    {removingEventId === ev.id ? 'Removing...' : 'Remove'}
-                  </button>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </SortableContext>
+          </DndContext>
         )}
       </div>
 

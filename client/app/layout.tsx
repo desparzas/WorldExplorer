@@ -4,6 +4,7 @@ import "./globals.css";
 import QueryProvider from "@/components/providers/QueryProvider";
 import AuthProvider from "@/components/providers/AuthProvider";
 import AppHeader from "@/components/AppHeader";
+import { Toaster } from "react-hot-toast";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -37,6 +38,30 @@ export default function RootLayout({
           <AuthProvider>
             <AppHeader />
             <main>{children}</main>
+            <Toaster
+              position="top-right"
+              toastOptions={{
+                duration: 3000,
+                style: {
+                  background: '#363636',
+                  color: '#fff',
+                },
+                success: {
+                  duration: 3000,
+                  iconTheme: {
+                    primary: '#10b981',
+                    secondary: '#fff',
+                  },
+                },
+                error: {
+                  duration: 4000,
+                  iconTheme: {
+                    primary: '#ef4444',
+                    secondary: '#fff',
+                  },
+                },
+              }}
+            />
           </AuthProvider>
         </QueryProvider>
       </body>

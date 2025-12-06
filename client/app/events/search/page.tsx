@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 import { toSearchParams } from '@/lib/url';
 import { eventsApi, shareApi, itineraryApi, type Event } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
@@ -154,7 +155,7 @@ export default function EventSearchPage() {
       const apiError = error as { response?: { data?: { message?: string } } };
       const errorMsg =
         apiError.response?.data?.message || 'Failed to create share link. Please log in.';
-      alert(errorMsg);
+      toast.error(errorMsg);
     }
   };
 
@@ -162,19 +163,19 @@ export default function EventSearchPage() {
     if (event.url) {
       setSelectedEvent(event);
     } else {
-      alert('No event details URL available');
+      toast.error('No event details URL available');
     }
   };
 
   const handleAddToItinerary = async (event: EBEvent) => {
     if (!isAuthenticated) {
-      alert('Please log in to add events to your itinerary');
+      toast.error('Please log in to add events to your itinerary');
       router.push('/login');
       return;
     }
 
     if (!selectedItineraryId && itineraries.length > 0) {
-      alert('Please select an itinerary first');
+      toast.error('Please select an itinerary first');
       return;
     }
 
@@ -196,7 +197,7 @@ export default function EventSearchPage() {
         });
         setSelectedItineraryId(newItinerary._id);
         localStorage.setItem('selectedItineraryId', newItinerary._id);
-        alert('Itinerary created and event added!');
+        toast.success('Itinerary created and event added!');
       } else {
         // Add event to selected itinerary
         await addEventMutation.mutateAsync({
@@ -204,13 +205,13 @@ export default function EventSearchPage() {
           event: newEvent,
         });
         const itineraryName = itineraries.find(it => it._id === selectedItineraryId)?.name || 'itinerary';
-        alert(`Event added to ${itineraryName}!`);
+        toast.success(`Event added to ${itineraryName}!`);
       }
     } catch (error: unknown) {
       console.error('Error adding event to itinerary:', error);
       const apiError = error as { response?: { data?: { message?: string } } };
       const errorMsg = apiError.response?.data?.message || 'Failed to add event';
-      alert(errorMsg);
+      toast.error(errorMsg);
     }
   };
 
