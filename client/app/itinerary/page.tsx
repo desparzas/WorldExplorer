@@ -23,6 +23,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { shareApi, calendarApi, itineraryApi, type Event, type Itinerary } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { ItineraryListSkeleton } from '@/components/LoadingSkeleton';
 
 // Sortable Event Card Component
 function SortableEventCard({
@@ -135,6 +136,7 @@ export default function ItineraryPage() {
   const [newItineraryDescription, setNewItineraryDescription] = useState('');
   const [editingItineraryId, setEditingItineraryId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   const queryClient = useQueryClient();
 
   // Fetch all itineraries for the user
@@ -282,13 +284,41 @@ export default function ItineraryPage() {
     }
 
     try {
+      setIsSaving(true);
       await updateItineraryMutation.mutateAsync({ id, name: editName });
       toast.success('Itinerary name updated!');
     } catch (error) {
       console.error('Error updating itinerary:', error);
       toast.error('Failed to update itinerary name');
+    } finally {
+      setIsSaving(false);
     }
   };
+
+  // Autosave for itinerary name with debounce
+  useEffect(() => {
+    if (!editingItineraryId || !editName.trim()) return;
+
+    setIsSaving(true);
+    const debounceTimer = setTimeout(async () => {
+      try {
+        await updateItineraryMutation.mutateAsync({
+          id: editingItineraryId,
+          name: editName
+        });
+        setIsSaving(false);
+      } catch (error) {
+        console.error('Error autosaving itinerary name:', error);
+        setIsSaving(false);
+      }
+    }, 1000); // 1 second debounce
+
+    return () => {
+      clearTimeout(debounceTimer);
+      setIsSaving(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editName, editingItineraryId]);
 
   const handleDeleteItinerary = async (id: string) => {
     if (!confirm('Are you sure you want to delete this itinerary? This action cannot be undone.')) {
@@ -404,11 +434,7 @@ export default function ItineraryPage() {
   }
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 flex items-center justify-center">
-        <div className="text-gray-800 dark:text-white text-xl">Loading your itineraries...</div>
-      </div>
-    );
+    return <ItineraryListSkeleton />;
   }
 
   const events = currentItinerary?.events || [];
@@ -456,16 +482,24 @@ export default function ItineraryPage() {
               <div className="flex items-center gap-3">
                 {editingItineraryId === currentItinerary._id ? (
                   <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="px-3 py-1 border rounded dark:bg-gray-900 dark:border-gray-700 dark:text-white"
-                      placeholder="Itinerary name"
-                    />
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="px-3 py-1 border rounded dark:bg-gray-900 dark:border-gray-700 dark:text-white"
+                        placeholder="Itinerary name"
+                      />
+                      {isSaving && (
+                        <span className="absolute -bottom-5 left-0 text-xs text-blue-600 dark:text-blue-400">
+                          Auto-saving...
+                        </span>
+                      )}
+                    </div>
                     <button
                       onClick={() => handleUpdateItineraryName(currentItinerary._id)}
-                      className="px-3 py-1 bg-green-600 text-white rounded hover:bg-green-700"
+                      disabled={isSaving}
+                      className="px-3 py-1 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Save
                     </button>
